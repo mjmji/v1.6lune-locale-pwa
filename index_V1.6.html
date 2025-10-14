@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lune Locale 🌙 v1.6 AR</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#FFD700">
+<style>
+body {
+  font-family:Aptos,Arial,sans-serif;
+  margin:0; padding:0;
+  background:linear-gradient(to bottom,#0f0f2f,#202040);
+  color:white; display:flex; flex-direction:column; align-items:center;
+  min-height:100vh; overflow:hidden;
+}
+h1 { color:#FFD700; font-size:1.5em; margin:0.5em; text-align:center; }
+#skyView {
+  position:relative; width:100vw; height:70vh; overflow:hidden; border-radius:12px;
+}
+#camera {
+  position:absolute; width:100%; height:100%;
+  object-fit:cover; z-index:1;
+}
+#overlay {
+  position:absolute; width:100%; height:100%;
+  z-index:2; pointer-events:none;
+}
+.controls {
+  background:rgba(0,0,0,0.4); padding:0.5em 1em; border-radius:10px;
+  text-align:center; margin-top:0.5em;
+}
+button {
+  background:#2E8B57; color:white; border:none;
+  padding:0.5em 1em; border-radius:10px; margin:0.3em;
+}
+button:hover { background:#3CB371; cursor:pointer; }
+footer { font-size:0.8em; opacity:0.6; margin-top:auto; padding:1em; }
+</style>
+</head>
+<body>
+
+<h1>🌙 Lune Locale v1.6 — Réalité Augmentée</h1>
+
+<div id="skyView">
+  <video id="camera" autoplay playsinline></video>
+  <canvas id="overlay"></canvas>
+</div>
+
+<div class="controls">
+  <button id="btnCam">🎥 Activer caméra</button>
+  <button id="btnPos">📍 Position GPS</button><br>
+  Lat :<input type="number" id="latIn" step="0.01" placeholder="34.53">°
+  Lon :<input type="number" id="lonIn" step="0.01" placeholder="10.50">°
+  <button id="btnManual">Valider</button>
+  <p id="status">En attente de position ...</p>
+</div>
+
+<footer>v1.6 – Caméra + Orientation du croissant – Mohamed & ChatGPT</footer>
+
+<script>
+document.addEventListener("DOMContentLoaded",()=>{
+// === Initialisation ===
+const cam=document.getElementById("camera");
+const canvas=document.getElementById("overlay");
+const ctx=canvas.getContext("2d");
+canvas.width=window.innerWidth; canvas.height=window.innerHeight*0.7;
+let userLat=34.5, userLon=10.5;
+
+// === GPS ===
+document.getElementById("btnPos").onclick=()=>{
+ if(navigator.geolocation){
+   navigator.geolocation.getCurrentPosition(p=>{
+     userLat=p.coords.latitude; userLon=p.coords.longitude;
+     document.getElementById("status").textContent=`GPS OK (${userLat.toFixed(2)}°, ${userLon.toFixed(2)}°)`;
+   },err=>{document.getElementById("status").textContent="Erreur GPS : "+err.message;});
+ } else alert("GPS non supporté");
+};
+document.getElementById("btnManual").onclick=()=>{
+ const lat=parseFloat(latIn.value),lon=parseFloat(lonIn.value);
+ if(!isNaN(lat)&&!isNaN(lon)){
+   userLat=lat; userLon=lon;
+   document.getElementById("status").textContent=`Position manuelle : ${lat}°, ${lon}°`;
+ }
+};
+
+// === Caméra ===
+document.getElementById("btnCam").onclick=async()=>{
+ try{
+   const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});
+   cam.srcObject=stream;
+   document.getElementById("status").textContent="Caméra activée ✅";
+ }catch(e){alert("Accès caméra refusé ou non disponible.");}
+};
+
+// === Fonctions astronomiques simplifiées ===
+function julianDay(d){return (d-new Date(Date.UTC(2000,0,1,12)))/86400000+2451545;}
+function fromJulian(JD){const JD0=JD+.5,Z=Math.floor(JD0),F=JD0-Z;let A=Z;if(Z>=2299161){const α=Math.floor((Z-1867216.25)/36524.25);A=Z+1+α-Math.floor(α/4);}const B=A+1524,C=Math.floor((B-122.1)/365.25),D=Math.floor(365.25*C),E=Math.floor((B-D)/30.6001);const day=B-D-Math.floor(30.6001*E)+F;let m=(E<14)?E-1:E-13;let y=(m>2)?C-4716:C-4715;const frac=day-Math.floor(day);const h=frac*24,min=(h-Math.floor(h))*60;return new Date(Date.UTC(y,m-1,Math.floor(day),Math.floor(h),Math.floor(min)));}
+function nextNewMoon(d){const JD=julianDay(d),k=Math.floor((JD-2451550.09765)/29.530588861)+1;return fromJulian(2451550.09765+29.530588861*k);}
+function moonPhase(d){const syn=29.530588853,JD=julianDay(d),k=Math.floor((JD-2451550.09765)/syn),nm=2451550.09765+syn*k,age=(JD-nm)%syn,illum=Math.round(100*(1-Math.cos(2*Math.PI*age/syn))/2);return {illum,age};}
+
+// === Dessin du ciel ===
+function drawSky(azimut,hauteur){
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+ const w=canvas.width,h=canvas.height;
+ // horizon
+ ctx.strokeStyle="rgba(255,255,255,0.3)";
+ ctx.beginPath(); ctx.moveTo(0,h*0.75); ctx.lineTo(w,h*0.75); ctx.stroke();
+ // texte
+ ctx.fillStyle="rgba(255,255,255,0.6)";
+ ctx.font="14px Arial"; ctx.fillText("Horizon Ouest",w*0.7,h*0.78);
+ // Lune
+ const r=200;
+ const x=w/2 + r*Math.sin(azimut*Math.PI/180);
+ const y=h*0.75 - r*Math.sin(hauteur*Math.PI/180);
+ ctx.fillStyle="rgba(255,255,200,0.8)";
+ ctx.beginPath(); ctx.arc(x,y,20,0,2*Math.PI); ctx.fill();
+ ctx.font="16px Arial"; ctx.fillText("🌙 Croissant",x-30,y-30);
+}
+
+// === Orientation dynamique ===
+let lastAz=270,lastH=10;
+window.addEventListener("deviceorientation",e=>{
+ const alpha=e.alpha||0; // cap magnétique
+ const beta=e.beta||0;   // inclinaison avant/arrière
+ const az=270 - alpha;   // 270° ~ Ouest
+ const h=10 + beta/10;   // estimation grossière
+ lastAz=az; lastH=h;
+ drawSky(az,h);
+});
+
+// === Calcul initial ===
+const now=new Date();
+const newMoon=nextNewMoon(now);
+const hilal=new Date(newMoon.getTime()+36*3600*1000);
+const {illum,age}=moonPhase(now);
+document.getElementById("status").textContent=`Âge lunaire ≈ ${age.toFixed(1)} jours, ${illum}% éclairée.`;
+
+});
+</script>
+</body>
+</html>
